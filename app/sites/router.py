@@ -1,8 +1,12 @@
+import json
+
 from fastapi import APIRouter, Depends, HTTPException, Response, status
+from redis import Redis
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
-from app.sites.schemas import SiteCreate, SiteRead
+from app.core.redis import get_redis
+from app.sites.schemas import SiteCreate, SiteRead, SiteStatusRead
 from app.sites.service import (
     DuplicateSiteError,
     create_site,
@@ -40,9 +44,41 @@ def add_site(
         ) from error
 
 
-@router.get("", response_model=list[SiteRead])
-def list_sites(db: Session = Depends(get_db)):
-    return get_sites(db)
+@router.get("", response_model=list[SiteStatusRead])
+def list_sites(
+    db: Session = Depends(get_db),
+    redis_client: Redis = Depends(get_redis),
+):
+    sites = get_sites(db)
+    result = []
+
+    for site in sites:
+        cached_result = redis_client.get(
+            f"site:{site.id}:status"
+        )
+
+        monitoring_data = {}
+
+        if cached_result:
+            try:
+                monitoring_data = json.loads(cached_result)
+            except (json.JSONDecodeError, TypeError):
+                monitoring_data = {}
+
+        result.append(
+            SiteStatusRead(
+                id=site.id,
+                url=site.url,
+                created_at=site.created_at,
+                status=monitoring_data.get("status", "unknown"),
+                status_code=monitoring_data.get("status_code"),
+                response_time_ms=monitoring_data.get("response_time_ms"),
+                checked_at=monitoring_data.get("checked_at"),
+                error=monitoring_data.get("error"),
+            )
+        )
+
+    return result
 
 
 @router.delete(
@@ -52,11 +88,14 @@ def list_sites(db: Session = Depends(get_db)):
 def remove_site(
     site_id: int,
     db: Session = Depends(get_db),
+    redis_client: Redis = Depends(get_redis),
 ):
     if not delete_site(db, site_id):
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Site not found",
         )
+
+    redis_client.delete(f"site:{site_id}:status")
 
     return Response(status_code=status.HTTP_204_NO_CONTENT)

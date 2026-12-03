@@ -1,12 +1,16 @@
+import json
 import os
 
 import pytest
+
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
+
 from sqlalchemy import delete, create_engine
 from sqlalchemy.orm import sessionmaker
 
 from app.core.database import Base, get_db
+from app.core.redis import get_redis
 from app.sites import models
 from app.sites.router import router
 
@@ -26,6 +30,20 @@ if not TEST_DATABASE_URL.startswith("postgresql"):
     )
 
 
+class FakeRedis:
+    def __init__(self):
+        self.data = {}
+
+    def get(self, key):
+        return self.data.get(key)
+
+    def set(self, key, value):
+        self.data[key] = value
+
+    def delete(self, key):
+        self.data.pop(key, None)
+
+
 test_engine = create_engine(TEST_DATABASE_URL)
 
 TestingSessionLocal = sessionmaker(
@@ -43,9 +61,12 @@ def override_get_db():
     finally:
         db.close()
 
+
 api = FastAPI()
 api.include_router(router)
+
 api.dependency_overrides[get_db] = override_get_db
+
 
 @pytest.fixture
 def client():
@@ -55,9 +76,14 @@ def client():
         db.execute(delete(models.Site))
         db.commit()
 
+    fake_redis = FakeRedis()
+
+    api.dependency_overrides[get_redis] = lambda: fake_redis
+
     with TestClient(api) as test_client:
         yield test_client
 
+    api.dependency_overrides.pop(get_redis, None)
     Base.metadata.drop_all(bind=test_engine)
 
 
@@ -79,6 +105,44 @@ def test_list_sites(client):
     assert response.status_code == 200
     assert len(response.json()) == 1
     assert response.json()[0]["url"] == "https://example.com"
+    assert response.json()[0]["status"] == "unknown"
+
+
+def test_list_sites_with_redis_status(client):
+    create_response = client.post(
+        "/api/sites",
+        json={"url": "example.com"},
+    )
+
+    site_id = create_response.json()["id"]
+
+    fake_redis = api.dependency_overrides[get_redis]()
+
+    fake_redis.set(
+        f"site:{site_id}:status",
+        json.dumps(
+            {
+                "site_id": site_id,
+                "url": "https://example.com",
+                "status": "up",
+                "status_code": 200,
+                "response_time_ms": 125.5,
+                "checked_at": "2026-12-03T12:00:00+00:00",
+                "error": None,
+            }
+        ),
+    )
+
+    response = client.get("/api/sites")
+
+    assert response.status_code == 200
+
+    site = response.json()[0]
+
+    assert site["status"] == "up"
+    assert site["status_code"] == 200
+    assert site["response_time_ms"] == 125.5
+    assert site["checked_at"] == "2026-12-03T12:00:00Z"
 
 
 def test_duplicate_site(client):

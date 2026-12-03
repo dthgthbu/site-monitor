@@ -1,0 +1,452 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Site Monitor</title>
+
+    <style>
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            margin: 0;
+            padding: 40px 20px;
+            background: #f4f6f9;
+            color: #202938;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI",
+                         sans-serif;
+        }
+
+        .container {
+            max-width: 1000px;
+            margin: 0 auto;
+        }
+
+        header {
+            margin-bottom: 30px;
+        }
+
+        h1 {
+            margin: 0 0 8px;
+            font-size: 30px;
+        }
+
+        .subtitle {
+            color: #687386;
+        }
+
+        .panel {
+            padding: 24px;
+            margin-bottom: 24px;
+            background: white;
+            border: 1px solid #e3e7ed;
+            border-radius: 12px;
+        }
+
+        .form {
+            display: flex;
+            gap: 12px;
+        }
+
+        input {
+            flex: 1;
+            min-width: 0;
+            padding: 12px 14px;
+            border: 1px solid #d5dbe4;
+            border-radius: 8px;
+            font-size: 15px;
+        }
+
+        button {
+            padding: 12px 18px;
+            border: none;
+            border-radius: 8px;
+            background: #2563eb;
+            color: white;
+            font-size: 14px;
+            cursor: pointer;
+        }
+
+        button:hover {
+            background: #1d4ed8;
+        }
+
+        button:disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
+        }
+
+        .message {
+            margin-top: 12px;
+            font-size: 14px;
+        }
+
+        .error {
+            color: #dc2626;
+        }
+
+        .success {
+            color: #15803d;
+        }
+
+        .table-wrapper {
+            overflow-x: auto;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            text-align: left;
+        }
+
+        th, td {
+            padding: 16px 12px;
+            border-bottom: 1px solid #edf0f4;
+            white-space: nowrap;
+        }
+
+        th {
+            color: #687386;
+            font-size: 13px;
+            font-weight: 600;
+        }
+
+        td {
+            font-size: 14px;
+        }
+
+        .site-url {
+            color: #2563eb;
+            text-decoration: none;
+        }
+
+        .status {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .dot {
+            width: 9px;
+            height: 9px;
+            display: inline-block;
+            border-radius: 50%;
+        }
+
+        .up {
+            background: #16a34a;
+        }
+
+        .down {
+            background: #dc2626;
+        }
+
+        .unknown {
+            background: #9ca3af;
+        }
+
+        .delete-button {
+            padding: 7px 11px;
+            background: #fee2e2;
+            color: #b91c1c;
+        }
+
+        .delete-button:hover {
+            background: #fecaca;
+        }
+
+        .empty {
+            padding: 30px;
+            color: #687386;
+            text-align: center;
+        }
+
+        .footer {
+            margin-top: 16px;
+            color: #8993a3;
+            font-size: 12px;
+        }
+
+        @media (max-width: 600px) {
+            body {
+                padding: 24px 12px;
+            }
+
+            .form {
+                flex-direction: column;
+            }
+
+            .panel {
+                padding: 16px;
+            }
+        }
+    </style>
+</head>
+
+<body>
+    <main class="container">
+        <header>
+            <h1>Site Monitor</h1>
+            <div class="subtitle">
+                Мониторинг доступности веб-сайтов
+            </div>
+        </header>
+
+        <section class="panel">
+            <h2>Добавить сайт</h2>
+
+            <form class="form" id="add-form">
+                <input
+                    id="site-url"
+                    type="text"
+                    placeholder="example.com"
+                    maxlength="2048"
+                    required
+                >
+                <button id="add-button" type="submit">
+                    Добавить
+                </button>
+            </form>
+
+            <div id="message" class="message"></div>
+        </section>
+
+        <section class="panel">
+            <h2>Мои сайты</h2>
+
+            <div class="table-wrapper">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Сайт</th>
+                            <th>Статус</th>
+                            <th>HTTP</th>
+                            <th>Время ответа</th>
+                            <th>Последняя проверка</th>
+                            <th></th>
+                        </tr>
+                    </thead>
+
+                    <tbody id="sites-list">
+                        <tr>
+                            <td colspan="6" class="empty">
+                                Загрузка...
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+
+            <div class="footer">
+                Обновление статусов происходит автоматически каждые 15 секунд.
+            </div>
+        </section>
+    </main>
+
+    <script>
+        const sitesList = document.getElementById("sites-list");
+        const form = document.getElementById("add-form");
+        const input = document.getElementById("site-url");
+        const message = document.getElementById("message");
+        const addButton = document.getElementById("add-button");
+
+        const statusNames = {
+            up: "Доступен",
+            down: "Недоступен",
+            unknown: "Не проверен"
+        };
+
+        function formatDate(value) {
+            if (!value) {
+                return "—";
+            }
+
+            const date = new Date(value);
+
+            if (Number.isNaN(date.getTime())) {
+                return "—";
+            }
+
+            return date.toLocaleString("ru-RU");
+        }
+
+        function createCell(text) {
+            const cell = document.createElement("td");
+            cell.textContent = text ?? "—";
+            return cell;
+        }
+
+        function renderSites(sites) {
+            sitesList.replaceChildren();
+
+            if (sites.length === 0) {
+                const row = document.createElement("tr");
+                const cell = document.createElement("td");
+
+                cell.colSpan = 6;
+                cell.className = "empty";
+                cell.textContent = "Пока нет добавленных сайтов";
+
+                row.appendChild(cell);
+                sitesList.appendChild(row);
+                return;
+            }
+
+            for (const site of sites) {
+                const row = document.createElement("tr");
+
+                const urlCell = document.createElement("td");
+                const link = document.createElement("a");
+
+                link.className = "site-url";
+                link.href = site.url;
+                link.target = "_blank";
+                link.rel = "noopener noreferrer";
+                link.textContent = site.url;
+
+                urlCell.appendChild(link);
+                row.appendChild(urlCell);
+
+                const statusCell = document.createElement("td");
+                const statusWrapper = document.createElement("span");
+                const dot = document.createElement("span");
+
+                const status = statusNames[site.status]
+                    ? site.status
+                    : "unknown";
+
+                statusWrapper.className = "status";
+                dot.className = `dot ${status}`;
+
+                statusWrapper.appendChild(dot);
+                statusWrapper.appendChild(
+                    document.createTextNode(statusNames[status])
+                );
+
+                statusCell.appendChild(statusWrapper);
+                row.appendChild(statusCell);
+
+                row.appendChild(createCell(site.status_code));
+                row.appendChild(
+                    createCell(
+                        site.response_time_ms == null
+                            ? "—"
+                            : `${site.response_time_ms} мс`
+                    )
+                );
+                row.appendChild(
+                    createCell(formatDate(site.checked_at))
+                );
+
+                const actionCell = document.createElement("td");
+                const deleteButton = document.createElement("button");
+
+                deleteButton.className = "delete-button";
+                deleteButton.textContent = "Удалить";
+                deleteButton.addEventListener("click", () => {
+                    removeSite(site.id);
+                });
+
+                actionCell.appendChild(deleteButton);
+                row.appendChild(actionCell);
+
+                sitesList.appendChild(row);
+            }
+        }
+
+        async function loadSites() {
+            try {
+                const response = await fetch("/api/sites");
+
+                if (!response.ok) {
+                    throw new Error("Не удалось загрузить список сайтов");
+                }
+
+                const sites = await response.json();
+                renderSites(sites);
+            } catch (error) {
+                sitesList.replaceChildren();
+
+                const row = document.createElement("tr");
+                const cell = document.createElement("td");
+
+                cell.colSpan = 6;
+                cell.className = "empty";
+                cell.textContent = error.message;
+
+                row.appendChild(cell);
+                sitesList.appendChild(row);
+            }
+        }
+
+        function showMessage(text, type) {
+            message.textContent = text;
+            message.className = `message ${type}`;
+        }
+
+        form.addEventListener("submit", async (event) => {
+            event.preventDefault();
+
+            const url = input.value.trim();
+
+            if (!url) {
+                return;
+            }
+
+            addButton.disabled = true;
+
+            try {
+                const response = await fetch("/api/sites", {
+                    method: "POST",
+                    headers: {
+                        "Content-Type": "application/json"
+                    },
+                    body: JSON.stringify({ url })
+                });
+
+                const data = await response.json();
+
+                if (!response.ok) {
+                    throw new Error(
+                        data.detail || "Не удалось добавить сайт"
+                    );
+                }
+
+                input.value = "";
+                showMessage("Сайт успешно добавлен", "success");
+                await loadSites();
+            } catch (error) {
+                showMessage(error.message, "error");
+            } finally {
+                addButton.disabled = false;
+            }
+        });
+
+        async function removeSite(siteId) {
+            if (!confirm("Удалить этот сайт из мониторинга?")) {
+                return;
+            }
+
+            try {
+                const response = await fetch(`/api/sites/${siteId}`, {
+                    method: "DELETE"
+                });
+
+                if (!response.ok) {
+                    throw new Error("Не удалось удалить сайт");
+                }
+
+                showMessage("Сайт удалён", "success");
+                await loadSites();
+            } catch (error) {
+                showMessage(error.message, "error");
+            }
+        }
+
+        loadSites();
+        setInterval(loadSites, 15000);
+    </script>
+</body>
+</html>
