@@ -8,3 +8,5 @@ alembic
 httpx
 pytest
 pytest-asyncio
+aiohttp>=3.10,<4
+redis>=5,<7
