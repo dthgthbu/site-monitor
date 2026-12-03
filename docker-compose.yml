@@ -29,20 +29,17 @@ services:
     build: .
     container_name: site-monitor-worker
     command: python -m app.monitoring.worker
+    restart: unless-stopped
+    env_file:
+      - .env
     environment:
-      DATABASE_URL: ${DATABASE_URL:-postgresql+psycopg://site_monitor:change_this_password@postgres:5432/site_monitor}
-      REDIS_URL: ${REDIS_URL:-redis://redis:6379/0}
-      CHECK_INTERVAL_SECONDS: ${CHECK_INTERVAL_SECONDS:-60}
-      REQUEST_TIMEOUT_SECONDS: ${REQUEST_TIMEOUT_SECONDS:-10}
-      STATUS_TTL_SECONDS: ${STATUS_TTL_SECONDS:-180}
-      USER_AGENT: ${USER_AGENT:-SiteMonitor/1.0}
-      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
+      REDIS_URL: redis://redis:6379/0
     depends_on:
       postgres:
         condition: service_healthy
       redis:
         condition: service_healthy
-    restart: unless-stopped
 
   postgres:
     ports:
