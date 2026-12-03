@@ -13,3 +13,11 @@ class SiteRead(BaseModel):
     id: int
     url: str
     created_at: datetime
+
+
+class SiteStatusRead(SiteRead):
+    status: str = "unknown"
+    status_code: int | None = None
+    response_time_ms: float | None = None
+    checked_at: datetime | None = None
+    error: str | None = None
