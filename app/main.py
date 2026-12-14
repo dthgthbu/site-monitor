@@ -11,7 +11,9 @@ from sqlalchemy import text
 from app.core.database import Base, engine
 from app.core.redis import get_redis
 from app.sites import models
+from app.users import models as user_models
 from app.sites.router import router as sites_router
+from app.users.router import router as auth_router
 
 LOG_LEVEL = os.getenv("LOG_LEVEL", "INFO").upper()
 
@@ -45,7 +47,7 @@ app = FastAPI(
 )
 
 app.include_router(sites_router)
-
+app.include_router(auth_router)
 
 @app.get("/", include_in_schema=False)
 async def index():
