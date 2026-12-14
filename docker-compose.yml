@@ -9,6 +9,7 @@ services:
       DATABASE_URL: ${DATABASE_URL:-postgresql+psycopg://site_monitor:change_this_password@postgres:5432/site_monitor}
       REDIS_URL: ${REDIS_URL:-redis://redis:6379/0}
       LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      SECRET_KEY: ${SECRET_KEY}
     depends_on:
       postgres:
         condition: service_healthy
