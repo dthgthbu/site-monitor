@@ -1,9 +1,11 @@
+
 from datetime import datetime, timezone
 
 from sqlalchemy import DateTime, Integer, String
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.database import Base
+from app.users.models import user_sites
 
 
 class Site(Base):
@@ -26,4 +28,10 @@ class Site(Base):
         DateTime(timezone=True),
         default=lambda: datetime.now(timezone.utc),
         nullable=False,
+    )
+
+    users = relationship(
+        "User",
+        secondary=user_sites,
+        back_populates="sites",
     )
